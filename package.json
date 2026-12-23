@@ -1,0 +1,1 @@
+{"description":"皓客食桌 QR 點餐系統（零依賴 Node.js）","engines":{"node":">=18"},"main":"server.js","name":"haoke-ordering","scripts":{"start":"node server.js"},"version":"1.0.0"}

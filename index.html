@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>皓客食桌點餐系統</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+*{box-sizing:border-box}body{font-family:system-ui,"Noto Sans TC",sans-serif;margin:0;background:#faf6ef;color:#222}
+header{background:#7a1f1f;color:#fff;padding:12px 16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+header h1{font-size:20px;margin:0;flex:1}
+button{border:0;border-radius:10px;padding:10px 14px;font-size:16px;background:#e8ded0;cursor:pointer}
+button.primary{background:#c0392b;color:#fff}button.on{background:#7a1f1f;color:#fff}
+button:disabled{opacity:.4}
+main{padding:14px;max-width:1100px;margin:auto}
+.cat{font-size:19px;font-weight:700;margin:20px 0 8px;color:#7a1f1f}
+.item{display:flex;align-items:center;gap:10px;background:#fff;border-radius:12px;padding:12px;margin:8px 0;box-shadow:0 1px 3px #0001}
+.item .name{flex:1;font-size:17px}.price{font-weight:700;white-space:nowrap}
+.qty{display:flex;align-items:center;gap:8px}.qty b{min-width:24px;text-align:center;font-size:18px}
+.soldout{opacity:.45}
+#cartbar{position:sticky;bottom:0;background:#fff;padding:12px;border-top:2px solid #7a1f1f;display:flex;gap:10px;align-items:center}
+.card{background:#fff;border-radius:14px;padding:14px;margin:12px 0;box-shadow:0 1px 4px #0002}
+.card.new{animation:flash 1s infinite alternate}
+@keyframes flash{from{outline:3px solid #f39c12}to{outline:3px solid transparent}}
+.big{font-size:22px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input,select{font-size:16px;padding:9px;border:1px solid #ccc;border-radius:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.tablebox{background:#fff;border-radius:14px;padding:16px;text-align:center;box-shadow:0 1px 4px #0002}
+.note{color:#c0392b;font-weight:700}
+.st-pending{color:#b7791f}.st-cooking{color:#2471a3}.st-done{color:#1e8449}
+label{font-size:14px;color:#555}
+.qrbox{display:inline-block;margin:14px;text-align:center;background:#fff;padding:16px;border-radius:14px}
+@media print{header,#cartbar,.noprint{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">皓客食桌</h1>
+  <span id="roleTabs"></span>
+  <span>
+    <button data-lang="zh">中文</button><button data-lang="th">ไทย</button><button data-lang="en">EN</button>
+  </span>
+</header>
+<main id="app"></main>
+<div id="cartbar" style="display:none"></div>
+
+<script>
+const $=s=>document.querySelector(s);
+const params=new URLSearchParams(location.search);
+let lang=localStorage.lang||'zh';
+let table=Number(params.get('table'))||0;
+let role=table?'guest':(localStorage.role||'guest');
+let menu={categories:[],items:[]}, cart={}, cartNotes={}, guestOrders=[], staff=null;
+let token=localStorage.token||'', tokenRole=localStorage.tokenRole||'';
+let knownOrderIds=new Set(), soundOn=true, counterTab='tables', editingItem=null;
+
+const T={
+ zh:{guest:'客人點餐',kitchen:'廚房',counter:'櫃檯',table:'第 {n} 桌',chooseTable:'請選擇桌號',market:'時價',rec:'👍 推薦',spicy:'🌶 辣',soldout:'售完',add:'加入',note:'備註（如：不辣）',cart:'購物車',total:'總計',submit:'送出訂單',myOrders:'本桌訂單',pending:'待製作',cooking:'製作中',done:'完成',cancelled:'已取消',empty:'尚無訂單',pin:'請輸入 PIN',login:'登入',setupCounter:'首次使用：設定櫃檯 PIN（4–8 位數字）',set:'設定',wrongPin:'PIN 錯誤',locked:'錯誤太多次，請稍後再試',checkout:'結帳清桌',cancelOrder:'取消訂單',today:'今日營業額',orders:'訂單數',tables:'桌位',menuEdit:'菜單編輯',qr:'QR Code',settings:'設定',newItem:'新增菜品',save:'儲存',del:'刪除',edit:'編輯',up:'↑',down:'↓',available:'供應中',unavailable:'售完',price:'價格',nameZh:'中文名',nameEn:'英文名',nameTh:'泰文名',category:'分類',newCat:'新增分類',setKitchenPin:'設定廚房 PIN',setCounterPin:'更改櫃檯 PIN',sound:'新訂單聲音',baseUrl:'網站網址（部署後的 https 網址）',print:'列印',scan:'掃描點餐',logout:'登出',qty:'數量',wholeDone:'整單完成',wholeCooking:'整單製作中',submitted:'訂單已送出！',addMore:'可繼續加點'},
+ th:{guest:'สั่งอาหาร',kitchen:'ครัว',counter:'เคาน์เตอร์',table:'โต๊ะ {n}',chooseTable:'เลือกโต๊ะ',market:'ราคาตามตลาด',rec:'👍 แนะนำ',spicy:'🌶 เผ็ด',soldout:'หมด',add:'เพิ่ม',note:'หมายเหตุ (เช่น ไม่เผ็ด)',cart:'ตะกร้า',total:'รวม',submit:'ส่งออเดอร์',myOrders:'ออเดอร์โต๊ะนี้',pending:'รอทำ',cooking:'กำลังทำ',done:'เสร็จ',cancelled:'ยกเลิก',empty:'ยังไม่มีออเดอร์',pin:'ใส่ PIN',login:'เข้าสู่ระบบ',setupCounter:'ครั้งแรก: ตั้ง PIN เคาน์เตอร์ (4–8 หลัก)',set:'ตั้งค่า',wrongPin:'PIN ไม่ถูกต้อง',locked:'ผิดหลายครั้ง รอสักครู่',checkout:'ชำระเงิน',cancelOrder:'ยกเลิกออเดอร์',today:'ยอดขายวันนี้',orders:'จำนวนออเดอร์',tables:'โต๊ะ',menuEdit:'แก้ไขเมนู',qr:'QR Code',settings:'ตั้งค่า',newItem:'เพิ่มเมนู',save:'บันทึก',del:'ลบ',edit:'แก้ไข',up:'↑',down:'↓',available:'มีขาย',unavailable:'หมด',price:'ราคา',nameZh:'ชื่อจีน',nameEn:'ชื่ออังกฤษ',nameTh:'ชื่อไทย',category:'หมวด',newCat:'เพิ่มหมวด',setKitchenPin:'ตั้ง PIN ครัว',setCounterPin:'เปลี่ยน PIN เคาน์เตอร์',sound:'เสียงออเดอร์ใหม่',baseUrl:'URL เว็บไซต์ (https)',print:'พิมพ์',scan:'สแกนสั่งอาหาร',logout:'ออก',qty:'จำนวน',wholeDone:'เสร็จทั้งออเดอร์',wholeCooking:'ทำทั้งออเดอร์',submitted:'ส่งออเดอร์แล้ว!',addMore:'สั่งเพิ่มได้'},
+ en:{guest:'Order',kitchen:'Kitchen',counter:'Counter',table:'Table {n}',chooseTable:'Choose table',market:'Market price',rec:'👍 Recommended',spicy:'🌶 Spicy',soldout:'Sold out',add:'Add',note:'Note (e.g. no spicy)',cart:'Cart',total:'Total',submit:'Submit order',myOrders:'This table',pending:'Pending',cooking:'Cooking',done:'Done',cancelled:'Cancelled',empty:'No orders',pin:'Enter PIN',login:'Login',setupCounter:'First use: set counter PIN (4–8 digits)',set:'Set',wrongPin:'Wrong PIN',locked:'Too many tries, wait',checkout:'Checkout',cancelOrder:'Cancel order',today:'Today revenue',orders:'Orders',tables:'Tables',menuEdit:'Edit menu',qr:'QR Code',settings:'Settings',newItem:'New item',save:'Save',del:'Delete',edit:'Edit',up:'↑',down:'↓',available:'Available',unavailable:'Sold out',price:'Price',nameZh:'Chinese name',nameEn:'English name',nameTh:'Thai name',category:'Category',newCat:'New category',setKitchenPin:'Set kitchen PIN',setCounterPin:'Change counter PIN',sound:'New order sound',baseUrl:'Site URL (deployed https URL)',print:'Print',scan:'Scan to order',logout:'Logout',qty:'Qty',wholeDone:'All done',wholeCooking:'All cooking',submitted:'Order submitted!',addMore:'You can add more'}
+};
+const t=k=>T[lang][k]||k;
+const nm=o=>o[lang]||o.zh;
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function api(path,body,auth){
+  const r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(auth?{'x-token':token}:{})},body:body?JSON.stringify(body):undefined});
+  return {status:r.status,data:await r.json().catch(()=>({}))};
+}
+function beep(){if(!soundOn)return;try{const a=new(window.AudioContext||window.webkitAudioContext)();const o=a.createOscillator(),g=a.createGain();o.connect(g);g.connect(a.destination);o.frequency.value=880;g.gain.value=.15;o.start();o.stop(a.currentTime+.35);}catch(e){}}
+
+function renderTabs(){
+  const roles=table?['guest']:['guest','kitchen','counter'];
+  $('#roleTabs').innerHTML=roles.map(r=>`<button class="${role===r?'on':''}" onclick="setRole('${r}')">${t(r)}</button>`).join(' ');
+  document.querySelectorAll('[data-lang]').forEach(b=>b.className=b.dataset.lang===lang?'on':'');
+}
+window.setRole=r=>{role=r;localStorage.role=r;render();};
+document.querySelectorAll('[data-lang]').forEach(b=>b.onclick=()=>{lang=b.dataset.lang;localStorage.lang=lang;render();});
+
+// ---------- guest ----------
+function cartTotal(){return Object.entries(cart).reduce((s,[id,q])=>{const m=menu.items.find(x=>x.id===id);return s+(m&&!m.marketPrice?m.price*q:0);},0);}
+function renderGuest(){
+  if(!table){
+    $('#app').innerHTML=`<h2>${t('chooseTable')}</h2><div class="grid">${[1,2,3,4,5,6].map(n=>`<button class="big" onclick="location.search='?table=${n}'">${t('table').replace('{n}',n)}</button>`).join('')}</div>`;
+    $('#cartbar').style.display='none';return;
+  }
+  let h=`<h2>${t('table').replace('{n}',table)}</h2>`;
+  for(const c of menu.categories){
+    const items=menu.items.filter(i=>i.category===c.id);
+    if(!items.length)continue;
+    h+=`<div class="cat">${esc(nm(c))}</div>`;
+    for(const i of items){
+      const q=cart[i.id]||0;
+      h+=`<div class="item ${i.available?'':'soldout'}"><div class="name">${esc(nm(i))} ${i.recommended?t('rec'):''} ${i.spicy?t('spicy'):''}${i.available?'':' ('+t('soldout')+')'}</div>
+      <div class="price">${i.marketPrice?t('market'):'NT$'+i.price}</div>
+      <div class="qty"><button ${!i.available?'disabled':''} onclick="chg('${i.id}',-1)">−</button><b>${q}</b><button ${!i.available?'disabled':''} onclick="chg('${i.id}',1)">＋</button></div></div>
+      ${q?`<div class="item"><input style="flex:1" placeholder="${t('note')}" value="${esc(cartNotes[i.id]||'')}" onchange="cartNotes['${i.id}']=this.value"></div>`:''}`;
+    }
+  }
+  h+=`<h2>${t('myOrders')}</h2>`;
+  h+=guestOrders.length?guestOrders.map(o=>`<div class="card"><b>#${o.id}</b> <span class="st-${o.status}">${t(o.status)}</span> NT$${o.total}<br>${o.items.map(i=>`${esc(nm(i))} ×${i.qty} <span class="st-${i.status}">(${t(i.status)})</span>${i.note?` <span class="note">${esc(i.note)}</span>`:''}`).join('<br>')}</div>`).join(''):`<p>${t('empty')}</p>`;
+  $('#app').innerHTML=h;
+  const bar=$('#cartbar');bar.style.display='flex';
+  bar.innerHTML=`<b style="flex:1">${t('cart')}：NT$${cartTotal()}</b><button class="primary" onclick="submitOrder()">${t('submit')}</button>`;
+}
+window.chg=(id,d)=>{cart[id]=Math.max(0,(cart[id]||0)+d);if(!cart[id])delete cart[id];renderGuest();};
+window.submitOrder=async()=>{
+  const items=Object.entries(cart).map(([id,qty])=>({id,qty,note:cartNotes[id]||''}));
+  if(!items.length)return;
+  const r=await api('/api/order',{table,items});
+  if(r.status===200){cart={};cartNotes={};alert(t('submitted')+' '+t('addMore'));refresh();}
+  else alert(r.data.error||'error');
+};
+
+// ---------- staff login ----------
+async function renderLogin(){
+  const cfg=(await api('/api/config')).data;
+  if(role==='counter'&&!cfg.counterPinSet){
+    $('#app').innerHTML=`<div class="card"><h2>${t('setupCounter')}</h2><div class="row"><input id="pin" type="password" inputmode="numeric"><button class="primary" onclick="setupPin()">${t('set')}</button></div></div>`;
+  }else{
+    $('#app').innerHTML=`<div class="card"><h2>${t(role)} — ${t('pin')}</h2><div class="row"><input id="pin" type="password" inputmode="numeric"><button class="primary" onclick="doLogin()">${t('login')}</button></div></div>`;
+  }
+  $('#cartbar').style.display='none';
+}
+window.setupPin=async()=>{
+  const r=await api('/api/auth/setup',{pin:$('#pin').value});
+  if(r.data.token){token=r.data.token;tokenRole='counter';localStorage.token=token;localStorage.tokenRole=tokenRole;refresh();}
+  else alert(t('wrongPin'));
+};
+window.doLogin=async()=>{
+  const r=await api('/api/auth/login',{role,pin:$('#pin').value});
+  if(r.data.token){token=r.data.token;tokenRole=role;localStorage.token=token;localStorage.tokenRole=tokenRole;refresh();}
+  else alert(r.data.error==='locked'?t('locked'):t('wrongPin'));
+};
+window.logout=()=>{token='';tokenRole='';localStorage.removeItem('token');render();};
+
+// ---------- kitchen ----------
+function renderKitchen(){
+  const orders=(staff?staff.orders:[]).slice().sort((a,b)=>a.createdAt-b.createdAt);
+  let h=`<div class="row"><h2 style="flex:1">${t('kitchen')}</h2><label><input type="checkbox" ${soundOn?'checked':''} onchange="soundOn=this.checked"> ${t('sound')}</label><button onclick="logout()">${t('logout')}</button></div>`;
+  h+=orders.length?orders.map(o=>`<div class="card ${knownOrderIds.has(o.id)?'':'new'}">
+    <div class="big"><b>${t('table').replace('{n}',o.table)}</b> #${o.id} ${new Date(o.createdAt).toLocaleTimeString()} <span class="st-${o.status}">${t(o.status)}</span></div>
+    ${o.items.map((i,idx)=>`<div class="item"><div class="name big">${esc(i.zh)}<br><small>${esc(i.th)}</small> ×${i.qty}${i.note?` <span class="note">${esc(i.note)}</span>`:''}</div>
+      <button class="${i.status==='cooking'?'on':''}" onclick="itemStatus(${o.id},${idx},'cooking')">${t('cooking')}</button>
+      <button class="${i.status==='done'?'on':''}" onclick="itemStatus(${o.id},${idx},'done')">${t('done')}</button></div>`).join('')}
+    <div class="row"><button onclick="orderStatus(${o.id},'cooking')">${t('wholeCooking')}</button><button class="primary" onclick="orderStatus(${o.id},'done')">${t('wholeDone')}</button></div></div>`).join('')
+    :`<p class="big">${t('empty')}</p>`;
+  $('#app').innerHTML=h;$('#cartbar').style.display='none';
+}
+window.itemStatus=async(id,idx,status)=>{await api('/api/kitchen/item',{orderId:id,itemIndex:idx,status},true);refresh();};
+window.orderStatus=async(id,status)=>{await api('/api/kitchen/order',{orderId:id,status},true);refresh();};
+
+// ---------- counter ----------
+function renderCounter(){
+  let h=`<div class="row"><h2 style="flex:1">${t('counter')}</h2><button onclick="logout()">${t('logout')}</button></div>
+  <div class="row">${['tables','menuEdit','qr','settings'].map(k=>`<button class="${counterTab===k?'on':''}" onclick="counterTab='${k}';render()">${t(k)}</button>`).join('')}</div>`;
+  if(counterTab==='tables'){
+    const orders=staff?staff.orders:[];
+    h+=`<p class="big">${t('today')}：NT$${staff?staff.stats.revenue:0}　${t('orders')}：${staff?staff.stats.orderCount:0}</p><div class="grid">`;
+    for(let n=1;n<=6;n++){
+      const os=orders.filter(o=>o.table===n), tot=os.reduce((s,o)=>s+o.total,0);
+      h+=`<div class="tablebox"><div class="big"><b>${t('table').replace('{n}',n)}</b></div><div>NT$${tot}</div>
+      ${os.length?`<button class="primary" onclick="checkout(${n})">${t('checkout')}</button>`:''}</div>`;
+    }
+    h+='</div>';
+    h+=orders.slice().sort((a,b)=>a.createdAt-b.createdAt).map(o=>`<div class="card"><b>${t('table').replace('{n}',o.table)}</b> #${o.id} <span class="st-${o.status}">${t(o.status)}</span> NT$${o.total}
+      ${o.items.map((i,idx)=>`<div class="item"><div class="name">${esc(i.zh)} ×${i.qty}${i.note?` <span class="note">${esc(i.note)}</span>`:''}</div>
+      <button onclick="setQty(${o.id},${idx},${i.qty-1})">−</button><button onclick="setQty(${o.id},${idx},${i.qty+1})">＋</button></div>`).join('')}
+      <button onclick="cancelOrder(${o.id})">${t('cancelOrder')}</button></div>`).join('');
+  }else if(counterTab==='menuEdit'){
+    h+=`<div class="row"><button class="primary" onclick="editItem(null)">${t('newItem')}</button><button onclick="newCategory()">${t('newCat')}</button></div>`;
+    if(editingItem){
+      const i=editingItem;
+      h+=`<div class="card"><div class="row">
+      <label>${t('category')}<select id="f_cat">${menu.categories.map(c=>`<option value="${c.id}" ${i.category===c.id?'selected':''}>${esc(nm(c))}</option>`).join('')}</select></label>
+      <label>${t('nameZh')}<input id="f_zh" value="${esc(i.zh)}"></label>
+      <label>${t('nameEn')}<input id="f_en" value="${esc(i.en)}"></label>
+      <label>${t('nameTh')}<input id="f_th" value="${esc(i.th)}"></label>
+      <label>${t('price')}<input id="f_price" type="number" value="${i.price??''}"></label>
+      <label><input type="checkbox" id="f_market" ${i.marketPrice?'checked':''}> ${t('market')}</label>
+      <label><input type="checkbox" id="f_rec" ${i.recommended?'checked':''}> ${t('rec')}</label>
+      <label><input type="checkbox" id="f_spicy" ${i.spicy?'checked':''}> ${t('spicy')}</label>
+      <label><input type="checkbox" id="f_avail" ${i.available?'checked':''}> ${t('available')}</label>
+      <button class="primary" onclick="saveItem()">${t('save')}</button></div></div>`;
+    }
+    for(const c of menu.categories){
+      h+=`<div class="cat">${esc(nm(c))} <button onclick="renameCategory('${c.id}')">${t('edit')}</button></div>`;
+      for(const i of menu.items.filter(x=>x.category===c.id)){
+        h+=`<div class="item ${i.available?'':'soldout'}"><div class="name">${esc(i.zh)} / ${esc(i.th)} / ${esc(i.en)}</div>
+        <div class="price">${i.marketPrice?t('market'):'NT$'+i.price}</div>
+        <button onclick="moveItem('${i.id}','up')">${t('up')}</button><button onclick="moveItem('${i.id}','down')">${t('down')}</button>
+        <button onclick="toggleAvail('${i.id}')">${i.available?t('unavailable'):t('available')}</button>
+        <button onclick="editItem('${i.id}')">${t('edit')}</button>
+        <button onclick="deleteItem('${i.id}')">${t('del')}</button></div>`;
+      }
+    }
+  }else if(counterTab==='qr'){
+    const base=localStorage.baseUrl||location.origin+location.pathname;
+    h+=`<div class="card noprint"><label>${t('baseUrl')}</label><div class="row"><input id="baseUrl" style="flex:1" value="${esc(base)}"><button class="primary" onclick="saveBase()">${t('save')}</button><button onclick="window.print()">${t('print')}</button></div></div><div id="qrs"></div>`;
+    setTimeout(()=>{
+      const b=(localStorage.baseUrl||location.origin+location.pathname).replace(/\?.*$/,'');
+      $('#qrs').innerHTML=[1,2,3,4,5,6].map(n=>`<div class="qrbox"><h2>皓客食桌<br>${t('table').replace('{n}',n)}</h2><div id="qr${n}"></div><p>${t('scan')}</p><small>${esc(b)}?table=${n}</small></div>`).join('');
+      [1,2,3,4,5,6].forEach(n=>new QRCode(document.getElementById('qr'+n),{text:`${b}?table=${n}`,width:200,height:200}));
+    },50);
+  }else if(counterTab==='settings'){
+    h+=`<div class="card"><h3>${t('setKitchenPin')}</h3><div class="row"><input id="kpin" type="password" inputmode="numeric"><button class="primary" onclick="setPinApi('/api/counter/kitchen-pin','kpin')">${t('set')}</button></div></div>
+    <div class="card"><h3>${t('setCounterPin')}</h3><div class="row"><input id="cpin" type="password" inputmode="numeric"><button class="primary" onclick="setPinApi('/api/counter/counter-pin','cpin')">${t('set')}</button></div></div>`;
+  }
+  $('#app').innerHTML=h;$('#cartbar').style.display='none';
+}
+window.checkout=async n=>{await api('/api/counter/checkout',{table:n},true);refresh();};
+window.cancelOrder=async id=>{if(confirm(t('cancelOrder')+'?')){await api('/api/counter/cancel',{orderId:id},true);refresh();}};
+window.setQty=async(id,idx,qty)=>{await api('/api/counter/qty',{orderId:id,itemIndex:idx,qty},true);refresh();};
+window.editItem=id=>{editingItem=id?{...menu.items.find(x=>x.id===id)}:{id:'',category:menu.categories[0].id,zh:'',en:'',th:'',price:0,marketPrice:false,recommended:false,spicy:false,available:true};render();};
+window.saveItem=async()=>{
+  const item={id:editingItem.id||undefined,category:$('#f_cat').value,zh:$('#f_zh').value,en:$('#f_en').value,th:$('#f_th').value,
+    price:Number($('#f_price').value)||0,marketPrice:$('#f_market').checked,recommended:$('#f_rec').checked,
+    spicy:$('#f_spicy').checked,available:$('#f_avail').checked};
+  const r=await api('/api/counter/menu',{action:'upsert_item',item},true);
+  if(r.data.menu)menu=r.data.menu;editingItem=null;render();
+};
+window.deleteItem=async id=>{if(confirm(t('del')+'?')){const r=await api('/api/counter/menu',{action:'delete_item',id},true);if(r.data.menu)menu=r.data.menu;render();}};
+window.toggleAvail=async id=>{const i={...menu.items.find(x=>x.id===id)};i.available=!i.available;const r=await api('/api/counter/menu',{action:'upsert_item',item:i},true);if(r.data.menu)menu=r.data.menu;render();};
+window.moveItem=async(id,dir)=>{const r=await api('/api/counter/menu',{action:'move_item',id,dir},true);if(r.data.menu)menu=r.data.menu;render();};
+window.newCategory=async()=>{
+  const zh=prompt(t('nameZh'));if(!zh)return;
+  const en=prompt(t('nameEn'))||'',th=prompt(t('nameTh'))||'';
+  const r=await api('/api/counter/menu',{action:'upsert_category',category:{zh,en,th}},true);
+  if(r.data.menu)menu=r.data.menu;render();
+};
+window.renameCategory=async id=>{
+  const c=menu.categories.find(x=>x.id===id);
+  const zh=prompt(t('nameZh'),c.zh);if(zh===null)return;
+  const en=prompt(t('nameEn'),c.en)??c.en,th=prompt(t('nameTh'),c.th)??c.th;
+  const r=await api('/api/counter/menu',{action:'upsert_category',category:{id,zh,en,th}},true);
+  if(r.data.menu)menu=r.data.menu;render();
+};
+window.saveBase=()=>{localStorage.baseUrl=$('#baseUrl').value.trim();render();};
+window.setPinApi=async(path,id)=>{const r=await api(path,{pin:document.getElementById(id).value},true);alert(r.status===200?'OK':t('wrongPin'));};
+
+function render(){
+  renderTabs();
+  if(role==='guest')renderGuest();
+  else if(!token||tokenRole!==role)renderLogin();
+  else if(role==='kitchen')renderKitchen();
+  else renderCounter();
+}
+async function refresh(){
+  menu=(await api('/api/menu')).data;
+  if(role==='guest'&&table)guestOrders=(await api('/api/guest/state?table='+table)).data.orders||[];
+  if(role!=='guest'&&token&&tokenRole===role){
+    const r=await api('/api/staff/state',null,true);
+    if(r.status===200){
+      const ids=new Set(r.data.orders.map(o=>o.id));
+      if(role==='kitchen'&&[...ids].some(id=>!knownOrderIds.has(id))&&knownOrderIds.size)beep();
+      if(role==='kitchen')knownOrderIds=ids;
+      staff=r.data;
+    }else{token='';}
+  }
+  render();
+}
+refresh();
+setInterval(refresh,4000);
+</script>
+</body>
+</html>
