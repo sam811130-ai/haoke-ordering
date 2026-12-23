@@ -9,7 +9,9 @@ const PORT = process.env.PORT || 3000;
 const DIR = __dirname;
 const DATA_FILE = path.join(DIR, 'data.json');
 const SEED_FILE = path.join(DIR, 'menu-seed.json');
-const INDEX_FILE = path.join(DIR, 'public', 'index.html');
+const INDEX_FILE = fs.existsSync(path.join(DIR, 'public', 'index.html'))
+  ? path.join(DIR, 'public', 'index.html')
+  : path.join(DIR, 'index.html');
 
 let db;
 function load() {
