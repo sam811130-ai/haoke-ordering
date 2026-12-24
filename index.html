@@ -49,7 +49,8 @@ const $=s=>document.querySelector(s);
 const params=new URLSearchParams(location.search);
 let lang=localStorage.lang||'zh';
 let table=Number(params.get('table'))||0;
-let role=table?'guest':(localStorage.role||'guest');
+const isStaff=location.pathname.startsWith('/staff');
+let role=isStaff?(['kitchen','counter'].includes(localStorage.role)?localStorage.role:'counter'):'guest';
 let menu={categories:[],items:[]}, cart={}, cartNotes={}, guestOrders=[], staff=null;
 let token=localStorage.token||'', tokenRole=localStorage.tokenRole||'';
 let knownOrderIds=new Set(), soundOn=true, counterTab='tables', editingItem=null;
@@ -69,7 +70,7 @@ async function api(path,body,auth){
 function beep(){if(!soundOn)return;try{const a=new(window.AudioContext||window.webkitAudioContext)();const o=a.createOscillator(),g=a.createGain();o.connect(g);g.connect(a.destination);o.frequency.value=880;g.gain.value=.15;o.start();o.stop(a.currentTime+.35);}catch(e){}}
 
 function renderTabs(){
-  const roles=table?['guest']:['guest','kitchen','counter'];
+  const roles=isStaff?['kitchen','counter']:[];
   $('#roleTabs').innerHTML=roles.map(r=>`<button class="${role===r?'on':''}" onclick="setRole('${r}')">${t(r)}</button>`).join(' ');
   document.querySelectorAll('[data-lang]').forEach(b=>b.className=b.dataset.lang===lang?'on':'');
 }
@@ -194,10 +195,10 @@ function renderCounter(){
       }
     }
   }else if(counterTab==='qr'){
-    const base=localStorage.baseUrl||location.origin+location.pathname;
+    const base=(localStorage.baseUrl||location.origin+'/').replace(/\/staff\/?$/,'/');
     h+=`<div class="card noprint"><label>${t('baseUrl')}</label><div class="row"><input id="baseUrl" style="flex:1" value="${esc(base)}"><button class="primary" onclick="saveBase()">${t('save')}</button><button onclick="window.print()">${t('print')}</button></div></div><div id="qrs"></div>`;
     setTimeout(()=>{
-      const b=(localStorage.baseUrl||location.origin+location.pathname).replace(/\?.*$/,'');
+      const b=(localStorage.baseUrl||location.origin+'/').replace(/\?.*$/,'').replace(/\/staff\/?$/,'/');
       $('#qrs').innerHTML=[1,2,3,4,5,6].map(n=>`<div class="qrbox"><h2>皓客食桌<br>${t('table').replace('{n}',n)}</h2><div id="qr${n}"></div><p>${t('scan')}</p><small>${esc(b)}?table=${n}</small></div>`).join('');
       [1,2,3,4,5,6].forEach(n=>new QRCode(document.getElementById('qr'+n),{text:`${b}?table=${n}`,width:200,height:200}));
     },50);

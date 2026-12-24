@@ -106,7 +106,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
   try {
-    if (p === '/' || p === '/index.html') {
+    if (p === '/' || p === '/index.html' || p === '/staff' || p === '/staff/') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       return res.end(fs.readFileSync(INDEX_FILE));
     }
