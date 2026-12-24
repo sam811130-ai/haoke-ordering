@@ -167,7 +167,9 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/staff/state') {
       if (!auth(req, ['counter', 'kitchen'])) return send(res, 401, { error: 'unauthorized' });
       const active = db.orders.filter((o) => !o.paid && !o.cancelled).map(publicOrder);
-      return send(res, 200, { orders: active, stats: todayStats(), menu: db.menu, tables: Object.fromEntries([1,2,3,4,5,6].map(n=>[n,tableOpen(n)])) });
+      const today = new Date().toDateString();
+      const todayOrders = db.orders.filter((o) => new Date(o.createdAt).toDateString() === today).map(publicOrder);
+      return send(res, 200, { orders: active, stats: todayStats(), menu: db.menu, tables: Object.fromEntries([1,2,3,4,5,6].map(n=>[n,tableOpen(n)])), todayOrders });
     }
     if (p === '/api/kitchen/item' && req.method === 'POST') {
       if (!auth(req, ['counter', 'kitchen'])) return send(res, 401, { error: 'unauthorized' });
