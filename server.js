@@ -19,7 +19,7 @@ function load() {
     db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
   } else {
     const seed = JSON.parse(fs.readFileSync(SEED_FILE, 'utf8'));
-    db = { menu: seed, orders: [], seq: 0, settings: {} };
+    db = { menu: seed, orders: [], seq: 0, settings: {}, tables: {} };
     save();
   }
 }
@@ -28,6 +28,8 @@ function save() {
   fs.renameSync(DATA_FILE + '.tmp', DATA_FILE);
 }
 load();
+if (!db.tables) db.tables = {};
+function tableOpen(n) { return !db.tables[n] || db.tables[n].open !== false; }
 
 // ---- PIN / sessions ----
 const sessions = new Map(); // token -> {role, exp}
@@ -122,13 +124,14 @@ const server = http.createServer(async (req, res) => {
       const table = Number(url.searchParams.get('table'));
       if (!(table >= 1 && table <= 6)) return send(res, 400, { error: 'bad_table' });
       const orders = db.orders.filter((o) => o.table === table && !o.paid && !o.cancelled).map(publicOrder);
-      return send(res, 200, { orders, total: orders.reduce((s, o) => s + o.total, 0) });
+      return send(res, 200, { orders, open: tableOpen(table), total: orders.reduce((s, o) => s + o.total, 0) });
     }
 
     if (p === '/api/order' && req.method === 'POST') {
       const b = await readBody(req);
       const table = Number(b.table);
       if (!(table >= 1 && table <= 6)) return send(res, 400, { error: 'bad_table' });
+      if (!tableOpen(table)) return send(res, 403, { error: 'table_closed' });
       if (!Array.isArray(b.items) || !b.items.length) return send(res, 400, { error: 'empty' });
       const items = [];
       for (const it of b.items) {
@@ -164,7 +167,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/staff/state') {
       if (!auth(req, ['counter', 'kitchen'])) return send(res, 401, { error: 'unauthorized' });
       const active = db.orders.filter((o) => !o.paid && !o.cancelled).map(publicOrder);
-      return send(res, 200, { orders: active, stats: todayStats(), menu: db.menu });
+      return send(res, 200, { orders: active, stats: todayStats(), menu: db.menu, tables: Object.fromEntries([1,2,3,4,5,6].map(n=>[n,tableOpen(n)])) });
     }
     if (p === '/api/kitchen/item' && req.method === 'POST') {
       if (!auth(req, ['counter', 'kitchen'])) return send(res, 401, { error: 'unauthorized' });
@@ -189,7 +192,7 @@ const server = http.createServer(async (req, res) => {
 
     // ---- counter only ----
     const counterOnly = ['/api/counter/checkout', '/api/counter/cancel', '/api/counter/qty',
-      '/api/counter/menu', '/api/counter/kitchen-pin', '/api/counter/counter-pin'];
+      '/api/counter/menu', '/api/counter/kitchen-pin', '/api/counter/counter-pin', '/api/counter/open-table'];
     if (counterOnly.includes(p) && req.method === 'POST') {
       if (!auth(req, ['counter'])) return send(res, 401, { error: 'unauthorized' });
       const b = await readBody(req);
@@ -199,8 +202,16 @@ const server = http.createServer(async (req, res) => {
         db.orders.forEach((o) => {
           if (o.table === table && !o.paid && !o.cancelled) { o.paid = true; o.paidAt = Date.now(); total += orderTotal(o); }
         });
+        db.tables[table] = { open: false };
         save();
         return send(res, 200, { ok: true, total });
+      }
+      if (p === '/api/counter/open-table') {
+        const table = Number(b.table);
+        if (!(table >= 1 && table <= 6)) return send(res, 400, { error: 'bad_table' });
+        db.tables[table] = { open: true };
+        save();
+        return send(res, 200, { ok: true });
       }
       if (p === '/api/counter/cancel') {
         const o = db.orders.find((x) => x.id === b.orderId);

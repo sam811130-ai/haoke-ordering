@@ -51,14 +51,14 @@ let lang=localStorage.lang||'zh';
 let table=Number(params.get('table'))||0;
 const isStaff=location.pathname.startsWith('/staff');
 let role=isStaff?(['kitchen','counter'].includes(localStorage.role)?localStorage.role:'counter'):'guest';
-let menu={categories:[],items:[]}, cart={}, cartNotes={}, guestOrders=[], staff=null;
+let menu={categories:[],items:[]}, cart={}, cartNotes={}, guestOrders=[], guestOpen=true, staff=null;
 let token=localStorage.token||'', tokenRole=localStorage.tokenRole||'';
 let knownOrderIds=new Set(), soundOn=true, counterTab='tables', editingItem=null;
 
 const T={
- zh:{guest:'客人點餐',kitchen:'廚房',counter:'櫃檯',table:'第 {n} 桌',chooseTable:'請選擇桌號',market:'時價',rec:'👍 推薦',spicy:'🌶 辣',soldout:'售完',add:'加入',note:'備註（如：不辣）',cart:'購物車',total:'總計',submit:'送出訂單',myOrders:'本桌訂單',pending:'待製作',cooking:'製作中',done:'完成',cancelled:'已取消',empty:'尚無訂單',pin:'請輸入 PIN',login:'登入',setupCounter:'首次使用：設定櫃檯 PIN（4–8 位數字）',set:'設定',wrongPin:'PIN 錯誤',locked:'錯誤太多次，請稍後再試',checkout:'結帳清桌',cancelOrder:'取消訂單',today:'今日營業額',orders:'訂單數',tables:'桌位',menuEdit:'菜單編輯',qr:'QR Code',settings:'設定',newItem:'新增菜品',save:'儲存',del:'刪除',edit:'編輯',up:'↑',down:'↓',available:'供應中',unavailable:'售完',price:'價格',nameZh:'中文名',nameEn:'英文名',nameTh:'泰文名',category:'分類',newCat:'新增分類',setKitchenPin:'設定廚房 PIN',setCounterPin:'更改櫃檯 PIN',sound:'新訂單聲音',baseUrl:'網站網址（部署後的 https 網址）',print:'列印',scan:'掃描點餐',logout:'登出',qty:'數量',wholeDone:'整單完成',wholeCooking:'整單製作中',submitted:'訂單已送出！',addMore:'可繼續加點'},
- th:{guest:'สั่งอาหาร',kitchen:'ครัว',counter:'เคาน์เตอร์',table:'โต๊ะ {n}',chooseTable:'เลือกโต๊ะ',market:'ราคาตามตลาด',rec:'👍 แนะนำ',spicy:'🌶 เผ็ด',soldout:'หมด',add:'เพิ่ม',note:'หมายเหตุ (เช่น ไม่เผ็ด)',cart:'ตะกร้า',total:'รวม',submit:'ส่งออเดอร์',myOrders:'ออเดอร์โต๊ะนี้',pending:'รอทำ',cooking:'กำลังทำ',done:'เสร็จ',cancelled:'ยกเลิก',empty:'ยังไม่มีออเดอร์',pin:'ใส่ PIN',login:'เข้าสู่ระบบ',setupCounter:'ครั้งแรก: ตั้ง PIN เคาน์เตอร์ (4–8 หลัก)',set:'ตั้งค่า',wrongPin:'PIN ไม่ถูกต้อง',locked:'ผิดหลายครั้ง รอสักครู่',checkout:'ชำระเงิน',cancelOrder:'ยกเลิกออเดอร์',today:'ยอดขายวันนี้',orders:'จำนวนออเดอร์',tables:'โต๊ะ',menuEdit:'แก้ไขเมนู',qr:'QR Code',settings:'ตั้งค่า',newItem:'เพิ่มเมนู',save:'บันทึก',del:'ลบ',edit:'แก้ไข',up:'↑',down:'↓',available:'มีขาย',unavailable:'หมด',price:'ราคา',nameZh:'ชื่อจีน',nameEn:'ชื่ออังกฤษ',nameTh:'ชื่อไทย',category:'หมวด',newCat:'เพิ่มหมวด',setKitchenPin:'ตั้ง PIN ครัว',setCounterPin:'เปลี่ยน PIN เคาน์เตอร์',sound:'เสียงออเดอร์ใหม่',baseUrl:'URL เว็บไซต์ (https)',print:'พิมพ์',scan:'สแกนสั่งอาหาร',logout:'ออก',qty:'จำนวน',wholeDone:'เสร็จทั้งออเดอร์',wholeCooking:'ทำทั้งออเดอร์',submitted:'ส่งออเดอร์แล้ว!',addMore:'สั่งเพิ่มได้'},
- en:{guest:'Order',kitchen:'Kitchen',counter:'Counter',table:'Table {n}',chooseTable:'Choose table',market:'Market price',rec:'👍 Recommended',spicy:'🌶 Spicy',soldout:'Sold out',add:'Add',note:'Note (e.g. no spicy)',cart:'Cart',total:'Total',submit:'Submit order',myOrders:'This table',pending:'Pending',cooking:'Cooking',done:'Done',cancelled:'Cancelled',empty:'No orders',pin:'Enter PIN',login:'Login',setupCounter:'First use: set counter PIN (4–8 digits)',set:'Set',wrongPin:'Wrong PIN',locked:'Too many tries, wait',checkout:'Checkout',cancelOrder:'Cancel order',today:'Today revenue',orders:'Orders',tables:'Tables',menuEdit:'Edit menu',qr:'QR Code',settings:'Settings',newItem:'New item',save:'Save',del:'Delete',edit:'Edit',up:'↑',down:'↓',available:'Available',unavailable:'Sold out',price:'Price',nameZh:'Chinese name',nameEn:'English name',nameTh:'Thai name',category:'Category',newCat:'New category',setKitchenPin:'Set kitchen PIN',setCounterPin:'Change counter PIN',sound:'New order sound',baseUrl:'Site URL (deployed https URL)',print:'Print',scan:'Scan to order',logout:'Logout',qty:'Qty',wholeDone:'All done',wholeCooking:'All cooking',submitted:'Order submitted!',addMore:'You can add more'}
+ zh:{guest:'客人點餐',kitchen:'廚房',counter:'櫃檯',table:'第 {n} 桌',chooseTable:'請選擇桌號',market:'時價',rec:'👍 推薦',spicy:'🌶 辣',soldout:'售完',add:'加入',note:'備註（如：不辣）',cart:'購物車',total:'總計',submit:'送出訂單',myOrders:'本桌訂單',pending:'待製作',cooking:'製作中',done:'完成',cancelled:'已取消',empty:'尚無訂單',pin:'請輸入 PIN',login:'登入',setupCounter:'首次使用：設定櫃檯 PIN（4–8 位數字）',set:'設定',wrongPin:'PIN 錯誤',locked:'錯誤太多次，請稍後再試',checkout:'結帳清桌',cancelOrder:'取消訂單',today:'今日營業額',orders:'訂單數',tables:'桌位',menuEdit:'菜單編輯',qr:'QR Code',settings:'設定',newItem:'新增菜品',save:'儲存',del:'刪除',edit:'編輯',up:'↑',down:'↓',available:'供應中',unavailable:'售完',price:'價格',nameZh:'中文名',nameEn:'英文名',nameTh:'泰文名',category:'分類',newCat:'新增分類',setKitchenPin:'設定廚房 PIN',setCounterPin:'更改櫃檯 PIN',sound:'新訂單聲音',baseUrl:'網站網址（部署後的 https 網址）',print:'列印',scan:'掃描點餐',logout:'登出',qty:'數量',wholeDone:'整單完成',wholeCooking:'整單製作中',submitted:'訂單已送出！',addMore:'可繼續加點',closed:'本桌已結帳，謝謝光臨！如需點餐請洽櫃檯開桌。',openTable:'開桌',closedTag:'已結帳'},
+ th:{guest:'สั่งอาหาร',kitchen:'ครัว',counter:'เคาน์เตอร์',table:'โต๊ะ {n}',chooseTable:'เลือกโต๊ะ',market:'ราคาตามตลาด',rec:'👍 แนะนำ',spicy:'🌶 เผ็ด',soldout:'หมด',add:'เพิ่ม',note:'หมายเหตุ (เช่น ไม่เผ็ด)',cart:'ตะกร้า',total:'รวม',submit:'ส่งออเดอร์',myOrders:'ออเดอร์โต๊ะนี้',pending:'รอทำ',cooking:'กำลังทำ',done:'เสร็จ',cancelled:'ยกเลิก',empty:'ยังไม่มีออเดอร์',pin:'ใส่ PIN',login:'เข้าสู่ระบบ',setupCounter:'ครั้งแรก: ตั้ง PIN เคาน์เตอร์ (4–8 หลัก)',set:'ตั้งค่า',wrongPin:'PIN ไม่ถูกต้อง',locked:'ผิดหลายครั้ง รอสักครู่',checkout:'ชำระเงิน',cancelOrder:'ยกเลิกออเดอร์',today:'ยอดขายวันนี้',orders:'จำนวนออเดอร์',tables:'โต๊ะ',menuEdit:'แก้ไขเมนู',qr:'QR Code',settings:'ตั้งค่า',newItem:'เพิ่มเมนู',save:'บันทึก',del:'ลบ',edit:'แก้ไข',up:'↑',down:'↓',available:'มีขาย',unavailable:'หมด',price:'ราคา',nameZh:'ชื่อจีน',nameEn:'ชื่ออังกฤษ',nameTh:'ชื่อไทย',category:'หมวด',newCat:'เพิ่มหมวด',setKitchenPin:'ตั้ง PIN ครัว',setCounterPin:'เปลี่ยน PIN เคาน์เตอร์',sound:'เสียงออเดอร์ใหม่',baseUrl:'URL เว็บไซต์ (https)',print:'พิมพ์',scan:'สแกนสั่งอาหาร',logout:'ออก',qty:'จำนวน',wholeDone:'เสร็จทั้งออเดอร์',wholeCooking:'ทำทั้งออเดอร์',submitted:'ส่งออเดอร์แล้ว!',addMore:'สั่งเพิ่มได้',closed:'โต๊ะนี้ชำระเงินแล้ว ขอบคุณค่ะ หากต้องการสั่งเพิ่มกรุณาติดต่อเคาน์เตอร์',openTable:'เปิดโต๊ะ',closedTag:'ชำระแล้ว'},
+ en:{guest:'Order',kitchen:'Kitchen',counter:'Counter',table:'Table {n}',chooseTable:'Choose table',market:'Market price',rec:'👍 Recommended',spicy:'🌶 Spicy',soldout:'Sold out',add:'Add',note:'Note (e.g. no spicy)',cart:'Cart',total:'Total',submit:'Submit order',myOrders:'This table',pending:'Pending',cooking:'Cooking',done:'Done',cancelled:'Cancelled',empty:'No orders',pin:'Enter PIN',login:'Login',setupCounter:'First use: set counter PIN (4–8 digits)',set:'Set',wrongPin:'Wrong PIN',locked:'Too many tries, wait',checkout:'Checkout',cancelOrder:'Cancel order',today:'Today revenue',orders:'Orders',tables:'Tables',menuEdit:'Edit menu',qr:'QR Code',settings:'Settings',newItem:'New item',save:'Save',del:'Delete',edit:'Edit',up:'↑',down:'↓',available:'Available',unavailable:'Sold out',price:'Price',nameZh:'Chinese name',nameEn:'English name',nameTh:'Thai name',category:'Category',newCat:'New category',setKitchenPin:'Set kitchen PIN',setCounterPin:'Change counter PIN',sound:'New order sound',baseUrl:'Site URL (deployed https URL)',print:'Print',scan:'Scan to order',logout:'Logout',qty:'Qty',wholeDone:'All done',wholeCooking:'All cooking',submitted:'Order submitted!',addMore:'You can add more',closed:'This table has checked out. Thank you! Please ask the counter to reopen the table to order.',openTable:'Open table',closedTag:'Checked out'}
 };
 const t=k=>T[lang][k]||k;
 const nm=o=>o[lang]||o.zh;
@@ -82,6 +82,10 @@ function cartTotal(){return Object.entries(cart).reduce((s,[id,q])=>{const m=men
 function renderGuest(){
   if(!table){
     $('#app').innerHTML=`<h2>${t('chooseTable')}</h2><div class="grid">${[1,2,3,4,5,6].map(n=>`<button class="big" onclick="location.search='?table=${n}'">${t('table').replace('{n}',n)}</button>`).join('')}</div>`;
+    $('#cartbar').style.display='none';return;
+  }
+  if(!guestOpen){
+    $('#app').innerHTML=`<div class="card"><h2>${t('table').replace('{n}',table)}</h2><p class="big">${t('closed')}</p></div>`;
     $('#cartbar').style.display='none';return;
   }
   let h=`<h2>${t('table').replace('{n}',table)}</h2>`;
@@ -109,7 +113,7 @@ window.submitOrder=async()=>{
   if(!items.length)return;
   const r=await api('/api/order',{table,items});
   if(r.status===200){cart={};cartNotes={};alert(t('submitted')+' '+t('addMore'));refresh();}
-  else alert(r.data.error||'error');
+  else if(r.data.error==='table_closed'){guestOpen=false;renderGuest();}else alert(r.data.error||'error');
 };
 
 // ---------- staff login ----------
@@ -159,8 +163,10 @@ function renderCounter(){
     h+=`<p class="big">${t('today')}：NT$${staff?staff.stats.revenue:0}　${t('orders')}：${staff?staff.stats.orderCount:0}</p><div class="grid">`;
     for(let n=1;n<=6;n++){
       const os=orders.filter(o=>o.table===n), tot=os.reduce((s,o)=>s+o.total,0);
+      const isOpen=!staff||!staff.tables||staff.tables[n]!==false;
       h+=`<div class="tablebox"><div class="big"><b>${t('table').replace('{n}',n)}</b></div><div>NT$${tot}</div>
-      ${os.length?`<button class="primary" onclick="checkout(${n})">${t('checkout')}</button>`:''}</div>`;
+      ${os.length?`<button class="primary" onclick="checkout(${n})">${t('checkout')}</button>`:''}
+      ${isOpen?'':`<div>${t('closedTag')}</div><button class="primary" onclick="openTable(${n})">${t('openTable')}</button>`}</div>`;
     }
     h+='</div>';
     h+=orders.slice().sort((a,b)=>a.createdAt-b.createdAt).map(o=>`<div class="card"><b>${t('table').replace('{n}',o.table)}</b> #${o.id} <span class="st-${o.status}">${t(o.status)}</span> NT$${o.total}
@@ -209,6 +215,7 @@ function renderCounter(){
   $('#app').innerHTML=h;$('#cartbar').style.display='none';
 }
 window.checkout=async n=>{await api('/api/counter/checkout',{table:n},true);refresh();};
+window.openTable=async n=>{await api('/api/counter/open-table',{table:n},true);refresh();};
 window.cancelOrder=async id=>{if(confirm(t('cancelOrder')+'?')){await api('/api/counter/cancel',{orderId:id},true);refresh();}};
 window.setQty=async(id,idx,qty)=>{await api('/api/counter/qty',{orderId:id,itemIndex:idx,qty},true);refresh();};
 window.editItem=id=>{editingItem=id?{...menu.items.find(x=>x.id===id)}:{id:'',category:menu.categories[0].id,zh:'',en:'',th:'',price:0,marketPrice:false,recommended:false,spicy:false,available:true};render();};
@@ -247,7 +254,7 @@ function render(){
 }
 async function refresh(){
   menu=(await api('/api/menu')).data;
-  if(role==='guest'&&table)guestOrders=(await api('/api/guest/state?table='+table)).data.orders||[];
+  if(role==='guest'&&table){const gs=(await api('/api/guest/state?table='+table)).data;guestOrders=gs.orders||[];guestOpen=gs.open!==false;}
   if(role!=='guest'&&token&&tokenRole===role){
     const r=await api('/api/staff/state',null,true);
     if(r.status===200){
@@ -257,6 +264,9 @@ async function refresh(){
       staff=r.data;
     }else{token='';}
   }
+  // Do not re-render the PIN login screen on the polling tick:
+  // it would wipe the PIN being typed.
+  if(role!=='guest'&&(!token||tokenRole!==role)&&document.getElementById('pin')){renderTabs();return;}
   render();
 }
 refresh();
